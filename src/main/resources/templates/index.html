@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>报表生成异步化演示</title>
+    <style>
+        :root {
+            --primary-color: #4361ee;
+            --success-color: #4cc9f0;
+            --warning-color: #f72585;
+            --bg-color: #f8f9fa;
+            --card-bg: #ffffff;
+            --text-color: #2b2d42;
+        }
+
+        body {
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .container {
+            max-width: 1000px;
+            width: 100%;
+        }
+
+        header {
+            margin-bottom: 30px;
+            text-align: center;
+        }
+
+        h1 {
+            color: var(--primary-color);
+            margin-bottom: 10px;
+        }
+
+        .description {
+            color: #6c757d;
+            font-size: 0.9rem;
+        }
+
+        .dashboard {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            transition: transform 0.2s;
+        }
+
+        .card:hover {
+            transform: translateY(-2px);
+        }
+
+        .card-header {
+            border-bottom: 1px solid #eee;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .card-title {
+            font-weight: bold;
+            font-size: 1.1rem;
+            color: var(--primary-color);
+        }
+
+        .control-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        input {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+
+        button {
+            width: 100%;
+            padding: 10px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+
+        .btn-sync {
+            background-color: var(--warning-color);
+            color: white;
+        }
+
+        .btn-sync:hover {
+            background-color: #d0006f;
+        }
+
+        .btn-async {
+            background-color: var(--primary-color);
+            color: white;
+        }
+
+        .btn-async:hover {
+            background-color: #3046c8;
+        }
+
+        .status-panel {
+            grid-column: span 2;
+        }
+
+        .pool-info {
+            display: flex;
+            justify-content: space-around;
+            text-align: center;
+        }
+
+        .pool-stat {
+            padding: 10px;
+        }
+
+        .stat-value {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: var(--primary-color);
+        }
+
+        .stat-label {
+            font-size: 0.75rem;
+            color: #6c757d;
+        }
+
+        .task-list {
+            width: 100%;
+            margin-top: 20px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+
+        th, td {
+            text-align: left;
+            padding: 12px 15px;
+            border-bottom: 1px solid #eee;
+        }
+
+        th {
+            background-color: #f1f3f5;
+            color: #495057;
+            font-size: 0.85rem;
+        }
+
+        .progress-bar-bg {
+            width: 100px;
+            height: 10px;
+            background-color: #e9ecef;
+            border-radius: 5px;
+            display: inline-block;
+            margin-right: 10px;
+        }
+
+        .progress-bar-fill {
+            height: 100%;
+            background-color: var(--success-color);
+            border-radius: 5px;
+            transition: width 0.3s;
+        }
+
+        .badge {
+            padding: 3px 8px;
+            border-radius: 10px;
+            font-size: 0.75rem;
+            font-weight: bold;
+        }
+
+        .badge-pending { background: #ced4da; color: #495057; }
+        .badge-running { background: #fff3bf; color: #f08c00; }
+        .badge-completed { background: #d3f9d8; color: #2b8a3e; }
+        .badge-failed { background: #ffe3e3; color: #e03131; }
+
+        .loading-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255,255,255,0.7);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 5px solid #f3f3f3;
+            border-top: 5px solid var(--primary-color);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .log-panel {
+            background-color: #1e1e1e;
+            color: #d4d4d4;
+            padding: 15px;
+            border-radius: 8px;
+            font-family: 'Consolas', monospace;
+            height: 150px;
+            overflow-y: auto;
+            margin-top: 20px;
+            font-size: 0.85rem;
+        }
+
+        .log-entry { margin-bottom: 4px; }
+        .log-time { color: #6a9955; }
+        .log-info { color: #569cd6; }
+        .log-error { color: #f44747; }
+    </style>
+</head>
+<body>
+
+<div id="loadingOverlay" class="loading-overlay">
+    <div style="text-align: center;">
+        <div class="spinner"></div>
+        <p style="margin-top: 15px; font-weight: bold;">浏览器正在等待服务器响应...<br><small>(模拟同步模式下的“假死”)</small></p>
+    </div>
+</div>
+
+<div class="container">
+    <header>
+        <h1>报表服务异步化演示系统</h1>
+        <p class="description">演示场景：复杂统计报表导出耗时较长，通过线程池异步化提升用户体验</p>
+    </header>
+
+    <div class="dashboard">
+        <!-- 同步模式 -->
+        <div class="card">
+            <div class="card-header">
+                <span class="card-title">同步模式 (模拟阻塞)</span>
+                <span class="badge badge-failed">不推荐</span>
+            </div>
+            <div class="control-group">
+                <label>模拟处理耗时 (秒)</label>
+                <input type="number" id="syncSeconds" value="10" min="1" max="30">
+            </div>
+            <button class="btn-sync" onclick="handleSyncRequest()">
+                开始同步生成报表
+            </button>
+            <p style="font-size: 0.75rem; color: #868e96; margin-top: 10px;">
+                点击后，前端流程被挂起，浏览器标签页“转圈”，无法进行其他操作。
+            </p>
+        </div>
+
+        <!-- 异步模式 -->
+        <div class="card">
+            <div class="card-header">
+                <span class="card-title">异步模式 (线程池优化)</span>
+                <span class="badge badge-completed">推荐</span>
+            </div>
+            <div class="control-group">
+                <label>模拟处理耗时 (秒)</label>
+                <input type="number" id="asyncSeconds" value="10" min="1" max="60">
+            </div>
+            <button class="btn-async" onclick="handleAsyncRequest()">
+                提交异步生成任务
+            </button>
+            <p style="font-size: 0.75rem; color: #868e96; margin-top: 10px;">
+                点击后立即返回，前端可继续操作，通过轮询查询进度。支持拒绝策略演示。
+            </p>
+        </div>
+
+        <!-- 线程池监控 -->
+        <div class="card status-panel">
+            <div class="card-header">
+                <span class="card-title">线程池运行监控 (报表专用线程池)</span>
+                <button style="width: auto; padding: 4px 10px; font-size: 0.7rem;" onclick="refreshPoolStatus()">刷新</button>
+            </div>
+            <div class="pool-info" id="poolStatus">
+                <div class="pool-stat">
+                    <div class="stat-value" id="poolSize">-</div>
+                    <div class="stat-label">总线程数</div>
+                </div>
+                <div class="pool-stat">
+                    <div class="stat-value" id="activeCount">-</div>
+                    <div class="stat-label">活跃线程</div>
+                </div>
+                <div class="pool-stat">
+                    <div class="stat-value" id="queueSize">-</div>
+                    <div class="stat-label">队列积压</div>
+                </div>
+                <div class="pool-stat">
+                    <div class="stat-value" id="completedTaskCount">-</div>
+                    <div class="stat-label">已完成</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 任务列表 -->
+    <div class="card task-list">
+        <div class="card-header">
+            <span class="card-title">最新任务动态</span>
+            <button style="width: auto; padding: 4px 10px; font-size: 0.7rem; background: #adb5bd;" onclick="clearTasks()">清空列表</button>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th>任务ID</th>
+                    <th>报表名称</th>
+                    <th>状态</th>
+                    <th>处理进度</th>
+                    <th>提交时间</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="taskTableBody">
+                <tr>
+                    <td colspan="6" style="text-align: center; color: #adb5bd;">暂无任务数据</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- 模拟控制台日志 -->
+    <div class="log-panel" id="logPanel">
+        <div class="log-entry"><span class="log-time">[17:44:21]</span> <span class="log-info">INFO</span> 系统就绪，等待操作...</div>
+    </div>
+</div>
+
+<script>
+    let pollInterval = null;
+
+    function addLog(msg, type = 'info') {
+        const panel = document.getElementById('logPanel');
+        const now = new Date().toLocaleTimeString();
+        const entry = document.createElement('div');
+        entry.className = 'log-entry';
+        const typeClass = type === 'error' ? 'log-error' : 'log-info';
+        entry.innerHTML = `<span class="log-time">[${now}]</span> <span class="${typeClass}">${type.toUpperCase()}</span> ${msg}`;
+        panel.appendChild(entry);
+        panel.scrollTop = panel.scrollHeight;
+    }
+
+    async function handleSyncRequest() {
+        const seconds = document.getElementById('syncSeconds').value;
+        const overlay = document.getElementById('loadingOverlay');
+        
+        addLog(`发起同步报表生成请求，耗时: ${seconds}s`, 'info');
+        overlay.style.display = 'flex';
+        
+        try {
+            const response = await fetch(`/api/report/sync?seconds=${seconds}`, { method: 'POST' });
+            const result = await response.json();
+            
+            if (result.code === 200) {
+                addLog(`同步任务处理成功!`, 'info');
+                refreshTasks();
+            } else {
+                addLog(`同步任务异常: ${result.message}`, 'error');
+            }
+        } catch (e) {
+            addLog(`请求出错或超时 (正如预期): ${e.message}`, 'error');
+        } finally {
+            overlay.style.display = 'none';
+        }
+    }
+
+    async function handleAsyncRequest() {
+        const seconds = document.getElementById('asyncSeconds').value;
+        
+        addLog(`发起异步任务提交，模拟耗时: ${seconds}s`, 'info');
+        
+        try {
+            const formData = new FormData();
+            formData.append('seconds', seconds);
+            
+            const response = await fetch(`/api/report/async?seconds=${seconds}`, { 
+                method: 'POST'
+            });
+            const result = await response.json();
+            
+            if (result.code === 200) {
+                addLog(`异步任务提交成功! 任务ID: ${result.data.taskId}`, 'info');
+                refreshTasks();
+                startPolling();
+            } else {
+                addLog(`任务提失败: ${result.message}`, 'error');
+                alert(`提交失败: ${result.message}\n\n这通常是因为线程池已满，触发了拒绝策略。`);
+            }
+        } catch (e) {
+            addLog(`请求出错: ${e.message}`, 'error');
+        }
+        
+        refreshPoolStatus();
+    }
+
+    async function refreshPoolStatus() {
+        try {
+            const response = await fetch('/api/report/pool-status');
+            const result = await response.json();
+            if (result.code === 200) {
+                const data = result.data;
+                document.getElementById('poolSize').innerText = data.poolSize;
+                document.getElementById('activeCount').innerText = data.activeCount;
+                document.getElementById('queueSize').innerText = data.queueSize;
+                document.getElementById('completedTaskCount').innerText = data.completedTaskCount;
+            }
+        } catch (e) {}
+    }
+
+    async function refreshTasks() {
+        try {
+            const response = await fetch('/api/report/tasks');
+            const result = await response.json();
+            if (result.code === 200) {
+                renderTaskTable(result.data);
+            }
+        } catch (e) {}
+    }
+
+    function renderTaskTable(tasksMap) {
+        const tbody = document.getElementById('taskTableBody');
+        const tasks = Object.values(tasksMap).sort((a,b) => b.taskId.localeCompare(a.taskId));
+        
+        if (tasks.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #adb5bd;">暂无任务数据</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = tasks.map(task => `
+            <tr>
+                <td>${task.taskId}</td>
+                <td>${task.reportName}</td>
+                <td><span class="badge badge-${task.status.toLowerCase()}">${task.status}</span></td>
+                <td>
+                    <div class="progress-bar-bg">
+                        <div class="progress-bar-fill" style="width: ${task.progress}%"></div>
+                    </div>
+                    <span style="font-size: 0.75rem">${task.progress}%</span>
+                </td>
+                <td>${task.createTime}</td>
+                <td>
+                    <small style="color: grey">${task.message || '-'}</small>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    async function clearTasks() {
+        await fetch('/api/report/tasks', { method: 'DELETE' });
+        refreshTasks();
+    }
+
+    function startPolling() {
+        if (pollInterval) return;
+        pollInterval = setInterval(() => {
+            refreshTasks();
+            refreshPoolStatus();
+            
+            // 如果没有正在运行的任务，可以停止轮询
+            fetch('/api/report/tasks')
+                .then(r => r.json())
+                .then(res => {
+                    const active = Object.values(res.data).some(t => t.status === 'RUNNING' || t.status === 'PENDING');
+                    if (!active) {
+                        // clearInterval(pollInterval);
+                        // pollInterval = null;
+                    }
+                });
+        }, 1000);
+    }
+
+    // 初始加载
+    refreshPoolStatus();
+    refreshTasks();
+    startPolling();
+    
+    // 定期刷新线程池状态，无论是否有任务
+    setInterval(refreshPoolStatus, 2000);
+
+</script>
+</body>
+</html>
